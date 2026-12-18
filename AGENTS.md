@@ -10,7 +10,7 @@ This is a graded group homework. **Each student is graded on the commits they ma
 2. **Do not commit or push** unless your human asks. Commits must be made by your human from their own account.
 3. **Do not change another layer's interface.** Only the owner changes it, with their human's approval. See section 4.
 4. **Do not write report or slide text.** Code comments and the README are fine.
-5. **Do not add or upgrade dependencies** without following section 6.
+5. **Do not add or upgrade dependencies** without following section 7.
 
 | Person | Layer | Folder | Tests |
 |---|---|---|---|
@@ -92,7 +92,21 @@ The shapes above are a starting point. The owner may adjust names while writing 
 
 **Before an interface exists in the repo:** the layer above does not wait and does not write it for the owner. Write a temporary local type or fake **inside your own layer's tests or a `dev/` subfolder**, and switch to the owner's interface once it is committed.
 
-## 5. Layer notes
+## 5. Walking skeleton (target: Dec 19)
+
+Before building features, get the thinnest possible version running end to end: **one record travels `DemoSource` -> ViewModel -> View, and one number appears on screen.** Each person builds only their own step.
+
+| Step | Owner | Smallest commit |
+|---|---|---|
+| 1 | Model | Commit `EditRecord` and `DataSource` (section 4) **on their own**, then a `DemoSource` that emits a few fixed records. |
+| 2 | ViewModel | Commit the interface for the View (section 4) **on its own**, then a store that takes a `DataSource` and exposes one value (for example the total edit count). |
+| 3 | View | One `observer` component that shows that value, and connect the layers in `src/main.tsx` (section 6, "Composition root"). |
+
+- Each person commits their own interface first, in its own commit. Nobody writes a step for someone else, not even "just to unblock".
+- While waiting for the step below yours, use a temporary fake inside your own layer (section 4, "Before an interface exists in the repo").
+- Once the skeleton runs, each layer grows independently: charts, filters, threshold, `LiveSource`, error handling.
+
+## 6. Layer notes
 
 These are notes, not code. Each person writes their own layer.
 
@@ -129,7 +143,7 @@ These are notes, not code. Each person writes their own layer.
 
 The only file that imports all layers: create the sources, pass them to the ViewModel constructor, render the View. It is a placeholder now. Whoever connects the layers first edits it, after telling the others, to avoid merge conflicts.
 
-## 6. Dependency policy (supply-chain safety)
+## 7. Dependency policy (supply-chain safety)
 
 - **Every package version, including transitive ones, must be at least 3 days old.** `.npmrc` sets `min-release-age=3` (npm 11.10 or later), so npm refuses newer versions.
 - Versions are pinned exactly (`save-exact=true`). Do not add `^` or `~`.
@@ -137,7 +151,7 @@ The only file that imports all layers: create the sources, pass them to the View
 - Set up with `npm ci --ignore-scripts`. Do not run `npm update` or `npm audit fix --force`.
 - Known version constraints: TypeScript stays at 6.0.x (typescript-eslint does not support 7 yet); jsdom stays at 29.x (newer needs Node 24.15 or later).
 
-## 7. Commands
+## 8. Commands
 
 ```sh
 npm ci --ignore-scripts   # install exactly what package-lock.json says
@@ -150,7 +164,7 @@ npm run build             # typecheck + production build
 
 Run `npm run lint`, `npm run typecheck` and `npm test` before saying a task is done.
 
-## 8. Code style
+## 9. Code style
 
 - Small, readable files. The report needs at least 3 short snippets that show the pattern, so prefer clear code to clever code.
 - TypeScript strict mode is on, including `noUncheckedIndexedAccess`. Do not use `any`.

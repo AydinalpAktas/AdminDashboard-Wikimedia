@@ -9,6 +9,7 @@ Requires Node 24 and npm 11.10 or later (for the `min-release-age` setting in `.
 ```sh
 npm ci --ignore-scripts  # install exact versions from package-lock.json
 npm run dev       # start the app locally
+npm run dev:fake  # the View with its hand-written fake ViewModel (until the real one is connected)
 npm test          # Vitest
 npm run lint      # ESLint, including the MVVM layer rules
 npm run build     # type-check and production build into dist/

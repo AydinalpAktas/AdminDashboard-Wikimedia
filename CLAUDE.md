@@ -133,7 +133,7 @@ Each person works mainly in their own folder. Everyone should read the other two
 | Date | Goal |
 |---|---|
 | Dec 18 | Agree on the layer interfaces (section 5), set up the repository |
-| Dec 19 | First end-to-end run with `DemoSource`, then connect `LiveSource` |
+| Dec 19 | Walking skeleton: each owner commits their interface, then one record shows on screen via `DemoSource` (AGENTS.md section 5); then connect `LiveSource` |
 | Dec 20 | Features complete, error handling, deploy to Netlify |
 | Dec 21 | Testing, report sections, slides, video |
 | Dec 22 | Final checks, submit before 23:59 |

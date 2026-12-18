@@ -3,8 +3,7 @@ import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
-// MVVM dependency rules (CLAUDE.md section 4), enforced by `npm run lint`.
-// Each layer may depend only on its neighbour:  View -> ViewModel -> Model.
+// MVVM layer import rules
 const MODEL = ["**/model", "**/model/**"];
 const VIEWMODEL = ["**/viewmodel", "**/viewmodel/**"];
 const VIEW = ["**/view", "**/view/**"];
@@ -32,12 +31,12 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
   },
-  // View talks only to the ViewModel, never to the Model.
+  // View: no model imports
   {
     files: ["src/view/**/*.{ts,tsx}"],
     rules: restrict(rule("View must not import from model/. Go through the ViewModel.", MODEL)),
   },
-  // ViewModel: no React, no view/, and only *types* (interfaces) from model/, never concrete classes.
+  // ViewModel: only model types
   {
     files: ["src/viewmodel/**/*.ts"],
     rules: restrict(
@@ -49,7 +48,7 @@ export default tseslint.config(
       ),
     ),
   },
-  // Model is the bottom layer and knows nothing above it.
+  // Model: no upper layers
   {
     files: ["src/model/**/*.ts"],
     rules: restrict(rule("Model must not import from viewmodel/, view/ or React.", [...VIEWMODEL, ...VIEW, REACT])),
