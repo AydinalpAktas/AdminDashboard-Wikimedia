@@ -67,7 +67,7 @@ Dependency rules (do not break these). Each layer talks only to its neighbour: V
 
 - `LiveSource`: wraps EventStreams.
 - `DemoSource`: generates realistic random records on a timer and can simulate a dropped connection.
-- The app can toggle between them, and switches to demo mode automatically after a few failed reconnects, showing a visible "Demo mode" label. Demo data must never be presented as live data.
+- The app can toggle between them, and switches to demo mode automatically after a few failed reconnects, showing a visible "Demo mode" label. Agreed split: `LiveSource` (Model) does the retries and reports `"error"` with a reason once it gives up; the ViewModel then switches to demo. Demo data must never be presented as live data.
 - Reasons: the deployed app must keep working for a week, ViewModel tests need predictable input, and error handling needs a failure that can be triggered on cue.
 
 ## 5. Layer interfaces (PROPOSED)
@@ -87,12 +87,11 @@ export interface EditRecord {
 
 // owned by the Model, e.g. src/model/DataSource.ts
 export type ConnectionStatus = "connecting" | "live" | "error";
+export type ConnectionError = "unreachable" | "lost" | "simulated";
+export type StatusCallback = (s: ConnectionStatus, error?: ConnectionError) => void;
 
 export interface DataSource {
-  start(
-    onRecord: (r: EditRecord) => void,
-    onStatus: (s: ConnectionStatus) => void
-  ): void;
+  start(onRecord: (r: EditRecord) => void, onStatus: StatusCallback): void;
   stop(): void;
 }
 ```
@@ -124,7 +123,7 @@ tests/         Vitest tests, mirrored by layer
 | Builds | `DataSource` implementations (`DemoSource` first, then `LiveSource`), record parsing and Zod validation | MobX stores for stats, chart series, filters, connection state, pause/resume, threshold alerts, `localStorage` settings | React components, Recharts charts, filter panel, alert form, status and error banners |
 | Works against | its own interface | a fake `DataSource` with fixed records | a hand-written fake ViewModel with hard-coded values |
 | Tests | parsing and validation | given these records, the stats and series are X | rendering with the fake ViewModel |
-| Extra | Netlify deployment, demo-mode fallback | architecture diagram | repository setup, README, UI screenshots, 1-minute video |
+| Extra | Netlify deployment, reconnect retries in `LiveSource` | architecture diagram | repository setup, README, UI screenshots, 1-minute video |
 
 Each person works mainly in their own folder. Everyone should read the other two layers before the presentation, since all members must be able to explain the whole app.
 

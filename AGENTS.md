@@ -65,13 +65,20 @@ export interface EditRecord {
 
 export type ConnectionStatus = "connecting" | "live" | "error";
 
+// Why an error happened
+export type ConnectionError = "unreachable" | "lost" | "simulated";
+
+export type StatusCallback = (s: ConnectionStatus, error?: ConnectionError) => void;
+
 export interface DataSource {
-  start(onRecord: (r: EditRecord) => void, onStatus: (s: ConnectionStatus) => void): void;
+  start(onRecord: (r: EditRecord) => void, onStatus: StatusCallback): void;
   stop(): void;
 }
 ```
 
 - Status order: `connecting` -> `live`, or `error`. After `stop()`, no more callbacks.
+- The `error` argument is sent only with `"error"`: `unreachable` (never connected), `lost` (was live, then dropped), `simulated` (`DemoSource.simulateDrop()`).
+- `LiveSource` retries by itself (3 times, 2 s apart by default) and reports `"connecting"` while retrying. `"error"` means it has given up.
 - Invalid messages are dropped by the Model and never reach `onRecord`.
 
 **ViewModel -> View** (owned by Person B, in `src/viewmodel/`), an interface the View can also implement with a fake:
@@ -114,11 +121,11 @@ These are notes, not code. Each person writes their own layer.
 
 - Suggested files: `EditRecord.ts` and `DataSource.ts` (the interfaces in section 4, commit these first), `parseEditRecord.ts` (Zod), `DemoSource.ts`, `LiveSource.ts`.
 - Build `DemoSource` **first** after the interfaces. The others need it for their first end-to-end run (Dec 19).
-- `LiveSource`: `EventSource` on `https://stream.wikimedia.org/v2/stream/recentchange`. Each message's `data` is JSON. Map `wiki`, `type`, `bot`, `title`, `user`, `timestamp` to `EditRecord`. Skip events whose `meta.domain` is `"canary"` (Wikimedia test events). On `onerror`, report `"error"`. The ViewModel decides whether to retry.
+- `LiveSource`: `EventSource` on `https://stream.wikimedia.org/v2/stream/recentchange`. Each message's `data` is JSON. Map `wiki`, `type`, `bot`, `title`, `user`, `timestamp` to `EditRecord`. Skip events whose `meta.domain` is `"canary"` (Wikimedia test events). On `onerror`, retry a few times, then report `"error"` with a reason (see section 4).
 - `parseEditRecord(raw): EditRecord | null`. Return `null` instead of throwing on bad input.
 - `DemoSource`: random but realistic records on a timer (a few per tick, mostly `enwiki` and `wikidatawiki`, about 30% bots). It needs a way to simulate a dropped connection (for example a method or constructor option that reports `"error"`), because the live demo must show a handled failure on cue.
 - Tests: valid message -> record; missing or invalid fields -> `null`; canary -> skipped.
-- Also owns: Netlify deployment, automatic fallback to demo mode (agree with Person B where the "N failed reconnects" logic lives; the ViewModel is the natural place).
+- Also owns: Netlify deployment, reconnect retries inside `LiveSource`. Agreed split: the Model retries and reports why it failed; the ViewModel switches to demo on `"error"`.
 
 ### ViewModel (Person B), `src/viewmodel/`
 
@@ -128,7 +135,8 @@ These are notes, not code. Each person writes their own layer.
 - Data arrives in callbacks outside MobX actions. Wrap updates in `runInAction`, or make the handlers actions.
 - `setThreshold(text)`: empty, non-numeric or negative input sets `thresholdError` and keeps the old threshold. `alertActive` is computed from the latest minute vs. `threshold`.
 - `pause()`/`resume()`: agree on what pause means (stop the source, or keep receiving but freeze the charts) and document it in a comment.
-- `retry()` restarts the active source. After a few failed reconnects, switch to the demo source and set `isDemo = true`. Demo data must never be presented as live.
+- `retry()` restarts the active source. `LiveSource` already retries by itself, so on `"error"` switch straight to the demo source and set `isDemo = true` (no retry counting here). Demo data must never be presented as live.
+- Consider exposing the error reason so the View can show it (e.g. "Can't reach Wikimedia" vs "Simulated drop").
 - Persist `filter` and `threshold` to `localStorage` and load them in the constructor. Handle missing or corrupt stored JSON.
 - Tests: a fake `DataSource` with fixed records -> assert the series; invalid threshold -> error; error status -> fallback to demo.
 
