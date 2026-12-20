@@ -3,6 +3,7 @@ import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ViewModelProvider } from "./view/ViewModelContext";
 import "./view/styles.css";
+import { DashboardPage } from "./view/DashboardPage";
 
 async function createApp(): Promise<ReactNode> {
   // Fake ViewModel (dev only)
@@ -10,7 +11,7 @@ async function createApp(): Promise<ReactNode> {
     const { FakeDashboardViewModel } = await import("./view/dev/FakeDashboardViewModel");
     return (
       <ViewModelProvider vm={new FakeDashboardViewModel()}>
-        <p>Fake ViewModel connected</p>
+        <DashboardPage />
       </ViewModelProvider>
     );
   }
