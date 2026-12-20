@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LiveSource, STREAM_URL, type EventSourceLike } from "../../src/model/LiveSource";
-import type { ConnectionStatus } from "../../src/model/DataSource";
+import type { ConnectionError, ConnectionStatus } from "../../src/model/DataSource";
 import type { EditRecord } from "../../src/model/EditRecord";
 
 class FakeEventSource implements EventSourceLike {
@@ -36,12 +36,16 @@ function setup() {
   });
   const records: EditRecord[] = [];
   const statuses: ConnectionStatus[] = [];
+  const errors: ConnectionError[] = [];
   source.start(
     (r) => records.push(r),
-    (s) => statuses.push(s),
+    (s, e) => {
+      statuses.push(s);
+      if (e) errors.push(e);
+    },
   );
   const es = created[0]!;
-  return { source, es, created, records, statuses };
+  return { source, es, created, records, statuses, errors };
 }
 
 describe("LiveSource", () => {
@@ -73,10 +77,19 @@ describe("LiveSource", () => {
     expect(records).toHaveLength(0);
   });
 
-  it("reports error and closes on failure", () => {
-    const { es, statuses } = setup();
+  it("reports unreachable if it never opened", () => {
+    const { es, statuses, errors } = setup();
     es.onerror?.();
     expect(statuses.at(-1)).toBe("error");
+    expect(errors).toEqual(["unreachable"]);
+    expect(es.closed).toBe(true);
+  });
+
+  it("reports lost if it was live", () => {
+    const { es, errors } = setup();
+    es.onopen?.();
+    es.onerror?.();
+    expect(errors).toEqual(["lost"]);
     expect(es.closed).toBe(true);
   });
 

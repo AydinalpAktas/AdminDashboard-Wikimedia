@@ -1,4 +1,4 @@
-import type { ConnectionStatus, DataSource } from "./DataSource";
+import type { DataSource, StatusCallback } from "./DataSource";
 import type { EditRecord } from "./EditRecord";
 import { parseEditRecord } from "./parseEditRecord";
 
@@ -38,17 +38,20 @@ export class LiveSource implements DataSource {
     private readonly url: string = STREAM_URL,
   ) {}
 
-  start(onRecord: (r: EditRecord) => void, onStatus: (s: ConnectionStatus) => void): void {
+  start(onRecord: (r: EditRecord) => void, onStatus: StatusCallback): void {
     this.stop();
     onStatus("connecting");
     const es = this.createEventSource(this.url);
     this.es = es;
+    let opened = false;
 
     // Ignore events from old connections
     const isCurrent = () => this.es === es;
 
     es.onopen = () => {
-      if (isCurrent()) onStatus("live");
+      if (!isCurrent()) return;
+      opened = true;
+      onStatus("live");
     };
     es.onmessage = (event) => {
       if (!isCurrent()) return;
@@ -59,7 +62,8 @@ export class LiveSource implements DataSource {
       if (!isCurrent()) return;
       // ViewModel decides on retry
       this.stop();
-      onStatus("error");
+      // Never opened means unreachable
+      onStatus("error", opened ? "lost" : "unreachable");
     };
   }
 

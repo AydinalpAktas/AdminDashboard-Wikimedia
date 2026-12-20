@@ -1,4 +1,4 @@
-import type { ConnectionStatus, DataSource } from "./DataSource";
+import type { DataSource, StatusCallback } from "./DataSource";
 import type { EditRecord } from "./EditRecord";
 
 export interface DemoSourceOptions {
@@ -18,7 +18,7 @@ const BOT_RATIO = 0.3;
 export class DemoSource implements DataSource {
   private timer: ReturnType<typeof setInterval> | null = null;
   private onRecord: ((r: EditRecord) => void) | null = null;
-  private onStatus: ((s: ConnectionStatus) => void) | null = null;
+  private onStatus: StatusCallback | null = null;
   private readonly tickMs: number;
   private readonly maxPerTick: number;
   private readonly random: () => number;
@@ -29,7 +29,7 @@ export class DemoSource implements DataSource {
     this.random = options.random ?? Math.random;
   }
 
-  start(onRecord: (r: EditRecord) => void, onStatus: (s: ConnectionStatus) => void): void {
+  start(onRecord: (r: EditRecord) => void, onStatus: StatusCallback): void {
     this.stop();
     this.onRecord = onRecord;
     this.onStatus = onStatus;
@@ -49,7 +49,7 @@ export class DemoSource implements DataSource {
   simulateDrop(): void {
     const onStatus = this.onStatus;
     this.stop();
-    onStatus?.("error");
+    onStatus?.("error", "simulated");
   }
 
   private tick(): void {

@@ -44,10 +44,13 @@ describe("DemoSource", () => {
     }
   });
 
-  it("simulateDrop reports error and stops", () => {
-    const { source, records, statuses } = setup();
+  it("simulateDrop reports a simulated error and stops", () => {
+    const records: EditRecord[] = [];
+    const calls: unknown[][] = [];
+    const source = new DemoSource();
+    source.start((r) => records.push(r), (...args) => calls.push(args));
     source.simulateDrop();
-    expect(statuses.at(-1)).toBe("error");
+    expect(calls.at(-1)).toEqual(["error", "simulated"]);
     vi.advanceTimersByTime(5000);
     expect(records).toHaveLength(0);
   });
