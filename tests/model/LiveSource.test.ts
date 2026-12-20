@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LiveSource, STREAM_URL, type EventSourceLike } from "../../src/model/LiveSource";
 import type { ConnectionError, ConnectionStatus } from "../../src/model/DataSource";
 import type { EditRecord } from "../../src/model/EditRecord";
@@ -27,12 +27,16 @@ const event = {
   meta: { domain: "en.wikipedia.org" },
 };
 
-function setup() {
+function setup(maxRetries = 0) {
   const created: FakeEventSource[] = [];
-  const source = new LiveSource((url) => {
-    const es = new FakeEventSource(url);
-    created.push(es);
-    return es;
+  const source = new LiveSource({
+    createEventSource: (url) => {
+      const es = new FakeEventSource(url);
+      created.push(es);
+      return es;
+    },
+    maxRetries,
+    retryDelayMs: 1000,
   });
   const records: EditRecord[] = [];
   const statuses: ConnectionStatus[] = [];
@@ -110,5 +114,53 @@ describe("LiveSource", () => {
     source.start(() => {}, () => {});
     expect(created).toHaveLength(2);
     expect(created[0]!.closed).toBe(true);
+  });
+});
+
+describe("LiveSource retries", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("retries before reporting error", () => {
+    const { created, statuses, errors } = setup(2);
+    created[0]!.onerror?.();
+    expect(statuses).toEqual(["connecting"]); // waiting, no error yet
+    vi.advanceTimersByTime(1000);
+    created[1]!.onerror?.();
+    vi.advanceTimersByTime(1000);
+    created[2]!.onerror?.();
+    expect(created).toHaveLength(3);
+    expect(statuses).toEqual(["connecting", "connecting", "connecting", "error"]);
+    expect(errors).toEqual(["unreachable"]);
+  });
+
+  it("recovers if a retry connects", () => {
+    const { created, statuses, errors } = setup(2);
+    created[0]!.onerror?.();
+    vi.advanceTimersByTime(1000);
+    created[1]!.onopen?.();
+    expect(statuses.at(-1)).toBe("live");
+    expect(errors).toHaveLength(0);
+  });
+
+  it("resets the retry count once live", () => {
+    const { created, errors } = setup(1);
+    created[0]!.onerror?.(); // retry 1 of 1
+    vi.advanceTimersByTime(1000);
+    created[1]!.onopen?.(); // live again, count reset
+    created[1]!.onerror?.(); // gets a fresh retry
+    vi.advanceTimersByTime(1000);
+    expect(created).toHaveLength(3);
+    created[2]!.onerror?.();
+    expect(errors).toEqual(["lost"]); // was live earlier
+  });
+
+  it("stop cancels a pending retry", () => {
+    const { source, created, statuses } = setup(2);
+    created[0]!.onerror?.();
+    source.stop();
+    vi.advanceTimersByTime(5000);
+    expect(created).toHaveLength(1);
+    expect(statuses).toEqual(["connecting"]);
   });
 });
