@@ -103,6 +103,14 @@ ViewModel public surface (**PROPOSED**; owned by the ViewModel, e.g. an interfac
 - suggested addition: `isDemo` (so the View can show the "Demo mode" label)
 - the ViewModel should expose its own status type, so the View never needs the Model's `ConnectionStatus`
 
+ViewModel updates (Person B, Dec 21). No change to `DashboardViewModel.ts`, so the View needs no code change:
+
+- `alertActive` now checks the last **complete** minute, not the minute in progress (that one is still filling up, so the alert used to switch off at the start of every minute). UI text should not say "this minute".
+- New records reach the charts once per second (batched), not one by one, so the charts can lag up to 1 s. Pause freezes what was shown at the last batch.
+- `DashboardStore` has an optional 4th constructor argument `flushMs` (default 1000). `main.tsx` wiring is unchanged: `new DashboardStore(new LiveSource(), new DemoSource())`, then `store.start()`.
+
+
+
 If an interface needs to change, its owner tells the other two people the same day.
 
 ## 6. Folder structure (PROPOSED)
