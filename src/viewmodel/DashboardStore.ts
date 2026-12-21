@@ -59,7 +59,8 @@ export class DashboardStore implements DashboardViewModel {
 
   // ---- chart series: derived, never stored ----
 
-  // Pause means "freeze the display": records keep arriving, the charts keep showing the snapshot
+// Pause means "freeze the display": records keep arriving, the charts keep showing the snapshot.
+  // Switching source (also the automatic fallback to demo) un-pauses, since the old snapshot is gone.  
   private get shown(): EditRecord[] {
     return series.inWindow(this.frozen ?? this.records);
   }
