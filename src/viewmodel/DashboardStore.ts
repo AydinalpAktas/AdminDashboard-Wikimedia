@@ -15,7 +15,7 @@ import { parseThreshold } from "./threshold";
 
 
 // Keys that makeAutoObservable is told about below
-type Internal = "live" | "demo" | "storage" | "active" | "records" | "frozen";
+type Internal = "live" | "demo" | "storage" | "flushMs" | "active" | "records" | "frozen" | "pending" | "timer";
 
 // The ViewModel: raw records in, chart-ready observable state out.
 // Data flow: DataSource callback -> handleRecord (action) -> `records` -> computed getters -> View re-renders.
@@ -30,11 +30,16 @@ export class DashboardStore implements DashboardViewModel {
   private records: EditRecord[] = []; // last few minutes of edits, newest last
   private frozen: EditRecord[] | null = null; // copy of `records` taken at pause()
   private active: DataSource | null = null; // source we are listening to right now
+  private pending: EditRecord[] = []; // arrived since the last flush, not observable
+  private timer: ReturnType<typeof setInterval> | null = null;
 
+  // flushMs: how often new records reach the charts. The live stream sends many
+  // records per second, and redrawing on each one would be slow. 0 = at once (tests).
   constructor(
     private readonly live: DataSource,
     private readonly demo: DataSource,
     private readonly storage: SettingsStorage | null = browserStorage(),
+    private readonly flushMs = 1000,
   ) {
     const saved = loadSettings(storage);
     this.filter = saved.filter;
@@ -43,7 +48,10 @@ export class DashboardStore implements DashboardViewModel {
       live: false,
       demo: false,
       storage: false,
+      flushMs: false,
       active: false,
+      pending: false,
+      timer: false,
       records: observableShallow, // reacts to push/replace, does not wrap every record
       frozen: observableRef,
     });
@@ -72,9 +80,10 @@ export class DashboardStore implements DashboardViewModel {
     return series.editTypes(this.shown, this.filter);
   }
 
-  // Latest minute is above the threshold (the same number the chart shows)
+  // Last COMPLETE minute is above the threshold. The newest minute is still filling up,
+  // so using it would switch the alert off at the start of every minute.
   get alertActive(): boolean {
-    return this.threshold !== null && (this.editsPerMinute.at(-1)?.count ?? 0) > this.threshold;
+    return this.threshold !== null && (this.editsPerMinute.at(-2)?.count ?? 0) > this.threshold;
   }
 
   // ---- connection ----
@@ -86,6 +95,7 @@ export class DashboardStore implements DashboardViewModel {
   dispose(): void {
     this.active?.stop();
     this.active = null;
+    this.stopTimer();
   }
 
   // Restart whatever we are connected to. To get back to live data after a fallback, use useDemo(false)
@@ -104,8 +114,11 @@ export class DashboardStore implements DashboardViewModel {
     this.isDemo = isDemo;
     this.status = "connecting";
     this.records = [];
+    this.pending = [];
     this.frozen = null;
     this.isPaused = false;
+    this.stopTimer();
+    if (this.flushMs > 0) this.timer = setInterval(() => this.flush(), this.flushMs);
     // Ignore callbacks from a source we already left
     source.start(
       (r) => this.active === source && this.handleRecord(r),
@@ -113,14 +126,26 @@ export class DashboardStore implements DashboardViewModel {
     );
   }
 
+  private stopTimer(): void {
+    if (this.timer !== null) clearInterval(this.timer);
+    this.timer = null;
+  }
+
   private handleRecord(r: EditRecord): void {
-    this.records.push(r);
+    this.pending.push(r);
+    if (this.flushMs === 0) this.flush();
+  }
+
+  // One observable change per batch, so the charts recompute once per batch
+  private flush(): void {
+    if (this.pending.length === 0) return;
+    const all = [...this.records, ...this.pending];
+    this.pending = [];
     // Memory only: the charts already cut to the window
-    const cutoff = series.minuteOf(r) - series.WINDOW_MINUTES;
-    const first = this.records[0];
-    if (first && series.minuteOf(first) <= cutoff) {
-      this.records = this.records.filter((x) => series.minuteOf(x) > cutoff);
-    }
+    let newest = -Infinity;
+    for (const r of all) newest = Math.max(newest, series.minuteOf(r));
+    const cutoff = newest - series.WINDOW_MINUTES;
+    this.records = all.filter((x) => series.minuteOf(x) > cutoff);
   }
 
   private handleStatus(s: DashboardStatus): void {

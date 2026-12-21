@@ -1,5 +1,5 @@
 import { reaction } from "mobx";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashboardStore } from "../../src/viewmodel/DashboardStore";
 import { STORAGE_KEY } from "../../src/viewmodel/settings";
 import { brokenStorage, FakeDataSource, MemoryStorage, rec, T0 } from "./helpers";
@@ -7,7 +7,7 @@ import { brokenStorage, FakeDataSource, MemoryStorage, rec, T0 } from "./helpers
 function setup(storage = new MemoryStorage()) {
   const live = new FakeDataSource();
   const demo = new FakeDataSource();
-  const store = new DashboardStore(live, demo, storage);
+  const store = new DashboardStore(live, demo, storage, 0);
   store.start();
   live.setStatus("live");
   return { live, demo, store, storage };
@@ -137,29 +137,46 @@ describe("threshold", () => {
     expect(store.thresholdError).toBeNull();
   });
 
-  it("alerts only when the latest minute is above the threshold", () => {
+  // 14:00 is complete (3 edits), 14:01 has only just started (1 edit)
+  const ALERT_RECORDS = [
+    rec({ wiki: "enwiki", timestamp: T0 }),
+    rec({ wiki: "enwiki", timestamp: T0 + 20 }),
+    rec({ wiki: "dewiki", timestamp: T0 + 40 }),
+    rec({ wiki: "enwiki", timestamp: T0 + 65 }),
+  ];
+
+  it("alerts when the last complete minute is above the threshold", () => {
     const { live, store } = setup();
-    live.emit(...RECORDS); // latest minute (14:02) has 2 edits
+    live.emit(...ALERT_RECORDS);
     expect(store.alertActive).toBe(false); // no threshold yet
-    store.setThreshold("1");
-    expect(store.alertActive).toBe(true);
     store.setThreshold("2");
+    expect(store.alertActive).toBe(true); // 3 > 2, even though 14:01 has only 1 so far
+    store.setThreshold("3");
     expect(store.alertActive).toBe(false); // equal is not above
+  });
+
+  it("ignores the minute that is still filling up", () => {
+    const { live, store } = setup();
+    store.setThreshold("0");
+    live.emit(rec({ timestamp: T0 }), rec({ timestamp: T0 + 10 })); // only 14:00 so far
+    expect(store.alertActive).toBe(false);
   });
 
   it("follows the filtered series", () => {
     const { live, store } = setup();
-    live.emit(...RECORDS);
+    live.emit(...ALERT_RECORDS);
     store.setThreshold("1");
-    store.setFilter({ wiki: "dewiki", type: null }); // latest minute: 1 dewiki edit
+    store.setFilter({ wiki: "dewiki", type: null }); // 14:00 has 1 dewiki edit
     expect(store.alertActive).toBe(false);
+    store.setFilter({ wiki: "enwiki", type: null }); // 14:00 has 2 enwiki edits
+    expect(store.alertActive).toBe(true);
   });
 });
 
 describe("connection", () => {
   it("follows the source status", () => {
     const live = new FakeDataSource();
-    const store = new DashboardStore(live, new FakeDataSource(), new MemoryStorage());
+    const store = new DashboardStore(live, new FakeDataSource(), new MemoryStorage(), 0);
     store.start();
     expect(store.status).toBe("connecting");
     live.setStatus("live");
@@ -214,7 +231,7 @@ describe("connection", () => {
   it("ignores late callbacks from a source it already left", () => {
     const live = new FakeDataSource(true); // keeps calling back after stop()
     const demo = new FakeDataSource();
-    const store = new DashboardStore(live, demo, new MemoryStorage());
+    const store = new DashboardStore(live, demo, new MemoryStorage(), 0);
     store.start();
     store.useDemo(true);
     demo.setStatus("live");
@@ -236,6 +253,49 @@ describe("connection", () => {
     const { live, store } = setup();
     store.dispose();
     expect(live.stopCount).toBe(1);
+  });
+});
+
+describe("batching", () => {
+  function batched() {
+    vi.useFakeTimers();
+    const live = new FakeDataSource();
+    const demo = new FakeDataSource();
+    const store = new DashboardStore(live, demo, new MemoryStorage(), 1000);
+    store.start();
+    return { live, demo, store };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows new records once per flush, not one by one", () => {
+    const { live, store } = batched();
+    const seen = vi.fn();
+    const stop = reaction(() => store.botVsHuman.human, seen);
+    live.emit(...RECORDS);
+    expect(store.botVsHuman).toEqual({ bot: 0, human: 0 }); // not flushed yet
+    vi.advanceTimersByTime(1000);
+    expect(store.botVsHuman).toEqual({ bot: 2, human: 3 });
+    expect(seen).toHaveBeenCalledTimes(1); // one update for five records
+    stop();
+    store.dispose();
+  });
+
+  it("drops records not yet flushed when the source changes", () => {
+    const { live, store } = batched();
+    live.emit(RECORDS[0]!);
+    store.useDemo(true);
+    vi.advanceTimersByTime(1000);
+    expect(store.botVsHuman).toEqual({ bot: 0, human: 0 });
+    store.dispose();
+  });
+
+  it("dispose stops the timer", () => {
+    const { store } = batched();
+    store.dispose();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
