@@ -1,0 +1,9 @@
+# Cloudflare Pages config
+# Build command and env vars are set in the dashboard:
+#   Build command: npm ci --ignore-scripts && npm run build
+#   Env var: SKIP_DEPENDENCY_INSTALL = 1
+# Node version comes from .nvmrc
+# SPA: no 404.html, so Pages serves index.html
+name = "admin-dashboard-wikimedia"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-01"
