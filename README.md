@@ -66,4 +66,4 @@ All versions are pinned exactly, and every version was at least 3 days old when 
 
 ## Deployment
 
-Cloudflare Pages, configured in `wrangler.toml` (output folder `dist`). The build command `npm ci --ignore-scripts && npm run build` and the environment variable `SKIP_DEPENDENCY_INSTALL=1` are set in the Cloudflare dashboard; the Node version comes from `.nvmrc`. Every push to `main` deploys to production, and other branches get preview URLs.
+Cloudflare Workers (static assets), on a `*.workers.dev` URL. `wrangler.toml` serves `dist` as static assets (single-page app). The build command (`npm ci --ignore-scripts && npm run build`) and the deploy command (`npx wrangler deploy`) are set in the Cloudflare dashboard, and the Node version comes from `.nvmrc`. Every push to `main` deploys to production. Workers is used instead of Pages because some Turkish internet providers block `pages.dev`; `workers.dev` is reachable.

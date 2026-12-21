@@ -26,7 +26,7 @@ A live dashboard of Wikimedia edit activity using the **MVVM** pattern (not MVC:
 - User actions: pause/resume, filter by wiki and edit type, alert threshold (reject negative or non-numeric input), "connection lost" with a Retry button, demo-data toggle.
 - Settings (filter, threshold) persist in `localStorage`. Edit history does not.
 
-Stack: React 19 + TypeScript + Vite, MobX + `mobx-react-lite`, Recharts, Zod, Vitest, deployed on Cloudflare Pages.
+Stack: React 19 + TypeScript + Vite, MobX + `mobx-react-lite`, Recharts, Zod, Vitest, deployed on Cloudflare Workers (static assets).
 
 ## 3. Architecture and dependency rules
 
@@ -125,7 +125,7 @@ These are notes, not code. Each person writes their own layer.
 - `parseEditRecord(raw): EditRecord | null`. Return `null` instead of throwing on bad input.
 - `DemoSource`: random but realistic records on a timer (a few per tick, mostly `enwiki` and `wikidatawiki`, about 30% bots). It needs a way to simulate a dropped connection (for example a method or constructor option that reports `"error"`), because the live demo must show a handled failure on cue.
 - Tests: valid message -> record; missing or invalid fields -> `null`; canary -> skipped.
-- Also owns: Cloudflare Pages deployment (`wrangler.toml`), reconnect retries inside `LiveSource`. Agreed split: the Model retries and reports why it failed; the ViewModel switches to demo on `"error"`.
+- Also owns: Cloudflare Workers deployment (`wrangler.toml`), reconnect retries inside `LiveSource`. Agreed split: the Model retries and reports why it failed; the ViewModel switches to demo on `"error"`.
 
 ### ViewModel (Person B), `src/viewmodel/`
 
