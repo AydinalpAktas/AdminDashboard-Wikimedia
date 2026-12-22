@@ -57,10 +57,7 @@ export class DashboardStore implements DashboardViewModel {
     });
   }
 
-  // ---- chart series: derived, never stored ----
-
-// Pause means "freeze the display": records keep arriving, the charts keep showing the snapshot.
-  // Switching source (also the automatic fallback to demo) un-pauses, since the old snapshot is gone.  
+  //chart series: derived, never stored
   private get shown(): EditRecord[] {
     return series.inWindow(this.frozen ?? this.records);
   }
@@ -87,7 +84,7 @@ export class DashboardStore implements DashboardViewModel {
     return this.threshold !== null && (this.editsPerMinute.at(-2)?.count ?? 0) > this.threshold;
   }
 
-  // ---- connection ----
+  //connection
 
   start(): void {
     this.connect(this.live, false);
@@ -142,15 +139,12 @@ export class DashboardStore implements DashboardViewModel {
     if (this.pending.length === 0) return;
     const all = [...this.records, ...this.pending];
     this.pending = [];
-    // Memory only: the charts already cut to the window
     let newest = -Infinity;
     for (const r of all) newest = Math.max(newest, series.minuteOf(r));
     const cutoff = newest - series.WINDOW_MINUTES;
     this.records = all.filter((x) => series.minuteOf(x) > cutoff);
   }
-
   private handleStatus(s: DashboardStatus): void {
-    // The live source already retried by itself. Give up on it and show demo data (labelled).
     if (s === "error" && !this.isDemo) {
       this.connect(this.demo, true);
       return;
@@ -158,25 +152,21 @@ export class DashboardStore implements DashboardViewModel {
     this.status = s;
   }
 
-  // ---- commands ----
-
+  //commands
   pause(): void {
     if (this.isPaused) return;
     this.frozen = [...this.records];
     this.isPaused = true;
   }
-
   resume(): void {
     this.frozen = null;
     this.isPaused = false;
   }
-
   setFilter(f: EditFilter): void {
     this.filter = { wiki: f.wiki, type: f.type };
     this.save();
   }
-
-  // Takes the raw text. Bad input sets the error and keeps the old threshold.
+  // Takes the raw text-> bad input sets the error and keeps the old threshold.
   setThreshold(text: string): void {
     const result = parseThreshold(text);
     if (!result.ok) {
