@@ -1,0 +1,11 @@
+# Cloudflare Workers, static assets only
+# Dashboard: build command "npm ci --ignore-scripts && npm run build",
+# deploy command "npx wrangler deploy"
+# Node version comes from .nvmrc
+name = "admin-dashboard-wikimedia"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./dist"
+# Unknown paths serve index.html
+not_found_handling = "single-page-application"

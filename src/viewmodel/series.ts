@@ -28,9 +28,14 @@ export function editsPerMinute(records: readonly EditRecord[], f: EditFilter): M
   if (records.length === 0) return [];
   const counts = new Map<number, number>();
   for (const r of applyFilter(records, f)) counts.set(minuteOf(r), (counts.get(minuteOf(r)) ?? 0) + 1);
-  const minutes = records.map(minuteOf);
-  const points: MinutePoint[] = [];
-  for (let m = Math.min(...minutes); m <= Math.max(...minutes); m++) {
+ // A loop, not Math.min(...list): spreading a big list can throw in some browsers
+  let first = Infinity;
+  let last = -Infinity;
+  for (const r of records) {
+    first = Math.min(first, minuteOf(r));
+    last = Math.max(last, minuteOf(r));
+  }  const points: MinutePoint[] = [];
+  for (let m = first; m <= last; m++) {
     points.push({ minute: label(m), count: counts.get(m) ?? 0 });
   }
   return points;
@@ -51,13 +56,18 @@ function countBy(records: readonly EditRecord[], key: (r: EditRecord) => string)
   for (const r of records) counts.set(key(r), (counts.get(key(r)) ?? 0) + 1);
   return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
-
-// The wiki and type charts feed the filter dropdowns, so each one ignores its OWN filter.
+function keepSelected(shown: CategoryCount[], all: CategoryCount[], selected: string | null): CategoryCount[] {
+  if (selected === null || shown.some((c) => c.name === selected)) return shown;
+  return [...shown, all.find((c) => c.name === selected) ?? { name: selected, count: 0 }];
+}
+// The wiki and type charts feed the filter dropdowns, so each one ignores its own filter.
 // Otherwise picking "enwiki" would leave only "enwiki" in the wiki list.
 export function topWikis(records: readonly EditRecord[], f: EditFilter): CategoryCount[] {
-  return countBy(applyFilter(records, { wiki: null, type: f.type }), (r) => r.wiki).slice(0, TOP_N);
+  const all = countBy(applyFilter(records, { wiki: null, type: f.type }), (r) => r.wiki);
+  return keepSelected(all.slice(0, TOP_N), all, f.wiki);
 }
 
 export function editTypes(records: readonly EditRecord[], f: EditFilter): CategoryCount[] {
-  return countBy(applyFilter(records, { wiki: f.wiki, type: null }), (r) => r.type);
+const all = countBy(applyFilter(records, { wiki: f.wiki, type: null }), (r) => r.type);
+  return keepSelected(all, all, f.type);
 }

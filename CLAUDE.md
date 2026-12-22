@@ -41,9 +41,9 @@ A live dashboard of Wikimedia edit activity, using the public **Wikimedia EventS
 | Charts | Recharts |
 | Validation | Zod |
 | Tests | Vitest |
-| Hosting | Netlify (free plan) |
+| Hosting | Cloudflare Workers, static assets (free plan) |
 
-Hosting notes: the free plan is credit-based with a hard monthly limit, and each successful production deploy costs credits. Test locally or in deploy previews, and deploy to production only when needed. Check the Netlify dashboard for current numbers.
+Hosting notes: `wrangler.toml` serves `dist` as static assets (single-page app). The build command (`npm ci --ignore-scripts && npm run build`) and the deploy command (`npx wrangler deploy`) are set in the Cloudflare dashboard, and the Node version comes from `.nvmrc`. Every push to `main` deploys to production. Workers is used instead of Pages because some Turkish internet providers block `pages.dev`; `workers.dev` is reachable. The free plan limits builds per month, so test locally before pushing. Check the Cloudflare dashboard for current numbers.
 
 ## 4. Architecture
 
@@ -103,6 +103,14 @@ ViewModel public surface (**PROPOSED**; owned by the ViewModel, e.g. an interfac
 - suggested addition: `isDemo` (so the View can show the "Demo mode" label)
 - the ViewModel should expose its own status type, so the View never needs the Model's `ConnectionStatus`
 
+ViewModel updates (Person B, Dec 21). No change to `DashboardViewModel.ts`, so the View needs no code change:
+
+- `alertActive` now checks the last **complete** minute, not the minute in progress (that one is still filling up, so the alert used to switch off at the start of every minute). UI text should not say "this minute".
+- New records reach the charts once per second (batched), not one by one, so the charts can lag up to 1 s. Pause freezes what was shown at the last batch.
+- `DashboardStore` has an optional 4th constructor argument `flushMs` (default 1000). `main.tsx` wiring is unchanged: `new DashboardStore(new LiveSource(), new DemoSource())`, then `store.start()`.
+
+
+
 If an interface needs to change, its owner tells the other two people the same day.
 
 ## 6. Folder structure (PROPOSED)
@@ -123,7 +131,7 @@ tests/         Vitest tests, mirrored by layer
 | Builds | `DataSource` implementations (`DemoSource` first, then `LiveSource`), record parsing and Zod validation | MobX stores for stats, chart series, filters, connection state, pause/resume, threshold alerts, `localStorage` settings | React components, Recharts charts, filter panel, alert form, status and error banners |
 | Works against | its own interface | a fake `DataSource` with fixed records | a hand-written fake ViewModel with hard-coded values |
 | Tests | parsing and validation | given these records, the stats and series are X | rendering with the fake ViewModel |
-| Extra | Netlify deployment, reconnect retries in `LiveSource` | architecture diagram | repository setup, README, UI screenshots, 1-minute video |
+| Extra | Cloudflare Workers deployment, reconnect retries in `LiveSource` | architecture diagram | repository setup, README, UI screenshots, 1-minute video |
 
 Each person works mainly in their own folder. Everyone should read the other two layers before the presentation, since all members must be able to explain the whole app.
 
@@ -133,7 +141,7 @@ Each person works mainly in their own folder. Everyone should read the other two
 |---|---|
 | Dec 18 | Agree on the layer interfaces (section 5), set up the repository |
 | Dec 19 | Walking skeleton: each owner commits their interface, then one record shows on screen via `DemoSource` (AGENTS.md section 5); then connect `LiveSource` |
-| Dec 20 | Features complete, error handling, deploy to Netlify |
+| Dec 20 | Features complete, error handling, deploy to Cloudflare Workers |
 | Dec 21 | Testing, report sections, slides, video |
 | Dec 22 | Final checks, submit before 23:59 |
 | Dec 23-24 | Presentation (8 minutes including the live demo) |

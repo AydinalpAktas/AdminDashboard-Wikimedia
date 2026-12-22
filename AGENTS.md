@@ -26,7 +26,7 @@ A live dashboard of Wikimedia edit activity using the **MVVM** pattern (not MVC:
 - User actions: pause/resume, filter by wiki and edit type, alert threshold (reject negative or non-numeric input), "connection lost" with a Retry button, demo-data toggle.
 - Settings (filter, threshold) persist in `localStorage`. Edit history does not.
 
-Stack: React 19 + TypeScript + Vite, MobX + `mobx-react-lite`, Recharts, Zod, Vitest, deployed on Netlify.
+Stack: React 19 + TypeScript + Vite, MobX + `mobx-react-lite`, Recharts, Zod, Vitest, deployed on Cloudflare Workers (static assets).
 
 ## 3. Architecture and dependency rules
 
@@ -84,7 +84,7 @@ export interface DataSource {
 **ViewModel -> View** (owned by Person B, in `src/viewmodel/`), an interface the View can also implement with a fake:
 
 - Chart data: `editsPerMinute` (list of `{ minute: string, count: number }`), `botVsHuman` (`{ bot, human }`), `topWikis` and `editTypes` (list of `{ name: string, count: number }`).
-- State: `status`, `isPaused`, `isDemo` (suggested addition, for the "Demo mode" label), `filter` (`{ wiki: string | null, type: string | null }`, where `null` means "all"), `threshold`, `thresholdError`, `alertActive`.
+- State: `status`, `isPaused`, `isDemo` (suggested addition, for the "Demo mode" label), `filter` (`{ wiki: string | null, type: string | null }`, where `null` means "all"), `threshold`, `thresholdError`, `alertActive` (last complete minute above `threshold`, not the minute in progress).
 - Commands: `pause()`, `resume()`, `setFilter(f)`, `setThreshold(value: string)`, `retry()`, `useDemo(on: boolean)`.
 - `setThreshold` receives the **raw input text**. The ViewModel validates it and sets `thresholdError`.
 - The ViewModel defines its **own** status type (it may have the same values) so the View never imports the Model's `ConnectionStatus`.
@@ -125,15 +125,18 @@ These are notes, not code. Each person writes their own layer.
 - `parseEditRecord(raw): EditRecord | null`. Return `null` instead of throwing on bad input.
 - `DemoSource`: random but realistic records on a timer (a few per tick, mostly `enwiki` and `wikidatawiki`, about 30% bots). It needs a way to simulate a dropped connection (for example a method or constructor option that reports `"error"`), because the live demo must show a handled failure on cue.
 - Tests: valid message -> record; missing or invalid fields -> `null`; canary -> skipped.
-- Also owns: Netlify deployment, reconnect retries inside `LiveSource`. Agreed split: the Model retries and reports why it failed; the ViewModel switches to demo on `"error"`.
+- Also owns: Cloudflare Workers deployment (`wrangler.toml`), reconnect retries inside `LiveSource`. Agreed split: the Model retries and reports why it failed; the ViewModel switches to demo on `"error"`.
 
 ### ViewModel (Person B), `src/viewmodel/`
 
 - First commit the interface for the View (section 4), e.g. `DashboardViewModel.ts`.
 - A MobX store that implements it. The constructor takes the live and demo `DataSource`s (`import type` from `model/`). `makeAutoObservable(this)`.
+- Done: `DashboardStore`. Wiring in `main.tsx`: `const store = new DashboardStore(new LiveSource(), new DemoSource()); store.start();`
+- Optional 3rd and 4th constructor arguments: settings storage (default `localStorage`) and `flushMs` (default 1000).
 - Keep a buffer of recent records (for example the last 10 minutes). Derive every chart series with `computed` getters (`editsPerMinute`, `botVsHuman`, `topWikis`, `editTypes`) and apply `filter` inside them. This derivation is the core of the pattern for the report.
+- New records are batched: they reach the charts once per `flushMs` (1 s), not one by one, because the live stream sends many records per second. The charts can lag up to 1 s. `flushMs = 0` applies them at once (used in tests).
 - Data arrives in callbacks outside MobX actions. Wrap updates in `runInAction`, or make the handlers actions.
-- `setThreshold(text)`: empty, non-numeric or negative input sets `thresholdError` and keeps the old threshold. `alertActive` is computed from the latest minute vs. `threshold`.
+-`setThreshold(text)`: empty, non-numeric or negative input sets `thresholdError` and keeps the old threshold. `alertActive` is true when the last **complete** minute (the second-to-last point of `editsPerMinute`) is above `threshold`. The newest minute is still filling up, so using it would switch the alert off at the start of every minute.
 - `pause()`/`resume()`: agree on what pause means (stop the source, or keep receiving but freeze the charts) and document it in a comment.
 - `retry()` restarts the active source. `LiveSource` already retries by itself, so on `"error"` switch straight to the demo source and set `isDemo = true` (no retry counting here). Demo data must never be presented as live.
 - Consider exposing the error reason so the View can show it (e.g. "Can't reach Wikimedia" vs "Simulated drop").
