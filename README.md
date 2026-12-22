@@ -30,7 +30,7 @@ Using an AI assistant? Point it to [AGENTS.md](AGENTS.md) first.
 
 ## Architecture
 
-![System architecture](docs/admindash3.svg)
+![System architecture](docs/admindash4.svg)
 ```
 Dependencies (who imports whom):   View  ->  ViewModel  ->  Model
 Data flow:                         View  <->  ViewModel  <->  Model
