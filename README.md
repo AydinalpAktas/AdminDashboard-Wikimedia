@@ -31,7 +31,6 @@ Using an AI assistant? Point it to [AGENTS.md](AGENTS.md) first.
 ## Architecture
 
 ![System architecture](docs/admindash2.drawio.svg)
-
 ```
 Dependencies (who imports whom):   View  ->  ViewModel  ->  Model
 Data flow:                         View  <->  ViewModel  <->  Model
