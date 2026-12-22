@@ -20,6 +20,7 @@ Using an AI assistant? Point it to [AGENTS.md](AGENTS.md) first.
 ## Architecture
 
 ```
+![System architecture](docs/admindash2.drawio.svg)
 Model (data, rules)  ->  ViewModel (chart-ready observable state, commands)  <->  View (React)
 ```
 
